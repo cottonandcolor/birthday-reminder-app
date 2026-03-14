@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Birthday Reminder App</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="container">
+      <header class="header">
+        <h1>Birthday Reminder</h1>
+        <p>Add birthdays and custom wishes. See who to wish today.</p>
+      </header>
+
+      <section class="card">
+        <h2>Add Reminder</h2>
+        <p class="help-text">
+          Use one mic for all fields. Example: "Name Riya, birthday March 14 1995, message Happy birthday {name}."
+        </p>
+        <button id="voice-fill-all" class="btn voice-all-btn" type="button">
+          🎤 Speak Name, Birthday & Message
+        </button>
+        <form id="birthday-form" class="form-grid">
+          <label>
+            Name
+            <div class="input-with-action">
+              <input id="name" type="text" required placeholder="e.g. Riya" />
+              <button class="btn mic" type="button" data-voice-target="name" aria-label="Speak name">🎤</button>
+            </div>
+          </label>
+
+          <label>
+            Birthday
+            <div class="input-with-action">
+              <input id="birthday" type="date" required />
+              <button class="btn mic" type="button" data-voice-target="birthday" aria-label="Speak birthday">🎤</button>
+            </div>
+          </label>
+
+          <label class="full">
+            Custom Message
+            <div class="input-with-action input-with-action-textarea">
+              <textarea
+                id="message"
+                required
+                rows="3"
+                placeholder="Happy Birthday, {name}! Wishing you health and joy."
+              ></textarea>
+              <button class="btn mic" type="button" data-voice-target="message" aria-label="Speak message">🎤</button>
+            </div>
+          </label>
+
+          <p id="voice-status" class="voice-status full" aria-live="polite"></p>
+          <button type="submit" class="btn primary">Save Reminder</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Today's Birthdays</h2>
+        <div id="today-list" class="list"></div>
+      </section>
+
+      <section class="card">
+        <h2>All Reminders</h2>
+        <div id="all-list" class="list"></div>
+      </section>
+    </main>
+
+    <template id="today-item-template">
+      <article class="item today-item">
+        <div class="item-main">
+          <h3></h3>
+          <p class="wish"></p>
+        </div>
+      </article>
+    </template>
+
+    <template id="all-item-template">
+      <article class="item">
+        <div class="item-main">
+          <h3></h3>
+          <p class="meta"></p>
+          <p class="wish"></p>
+        </div>
+        <button class="btn danger" type="button">Delete</button>
+      </article>
+    </template>
+
+    <script src="./script.js"></script>
+  </body>
+  </html>
