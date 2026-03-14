@@ -1,4 +1,7 @@
 const STORAGE_KEY = 'birthday-reminders-v1'
+const SUPABASE_URL_KEY = 'birthday-supabase-url'
+const SUPABASE_ANON_KEY = 'birthday-supabase-anon-key'
+const SUPABASE_TABLE = 'birthday_reminders'
 
 const form = document.getElementById('birthday-form')
 const voiceFillAllButton = document.getElementById('voice-fill-all')
@@ -11,14 +14,26 @@ const todayList = document.getElementById('today-list')
 const allList = document.getElementById('all-list')
 const todayItemTemplate = document.getElementById('today-item-template')
 const allItemTemplate = document.getElementById('all-item-template')
+const supabaseUrlInput = document.getElementById('supabase-url')
+const supabaseAnonKeyInput = document.getElementById('supabase-anon-key')
+const connectDbButton = document.getElementById('connect-db')
+const useLocalOnlyButton = document.getElementById('use-local-only')
+const dbStatus = document.getElementById('db-status')
 const SpeechRecognitionClass =
   window.SpeechRecognition || window.webkitSpeechRecognition
 
-let reminders = loadReminders()
+let reminders = []
 let activeRecognition = null
 let activeMicButton = null
+let supabaseClient = null
+let dbMode = 'local'
 
-function loadReminders() {
+function setDbStatus(text, isError = false) {
+  dbStatus.textContent = text
+  dbStatus.style.color = isError ? '#b91c1c' : '#3552df'
+}
+
+function loadRemindersFromLocal() {
   try {
     const stored = localStorage.getItem(STORAGE_KEY)
     return stored ? JSON.parse(stored) : []
@@ -27,8 +42,104 @@ function loadReminders() {
   }
 }
 
-function saveReminders() {
+function saveRemindersToLocal() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(reminders))
+}
+
+function saveSupabaseConfig(url, anonKey) {
+  localStorage.setItem(SUPABASE_URL_KEY, url)
+  localStorage.setItem(SUPABASE_ANON_KEY, anonKey)
+}
+
+function clearSupabaseConfig() {
+  localStorage.removeItem(SUPABASE_URL_KEY)
+  localStorage.removeItem(SUPABASE_ANON_KEY)
+}
+
+function getStoredSupabaseConfig() {
+  return {
+    url: localStorage.getItem(SUPABASE_URL_KEY) ?? '',
+    anonKey: localStorage.getItem(SUPABASE_ANON_KEY) ?? '',
+  }
+}
+
+async function connectSupabase(url, anonKey) {
+  if (!window.supabase?.createClient) {
+    setDbStatus('Supabase client did not load. Refresh and retry.', true)
+    return false
+  }
+
+  try {
+    const client = window.supabase.createClient(url, anonKey)
+    const { error } = await client.from(SUPABASE_TABLE).select('id').limit(1)
+    if (error) {
+      throw error
+    }
+    supabaseClient = client
+    dbMode = 'supabase'
+    saveSupabaseConfig(url, anonKey)
+    setDbStatus('Connected to Supabase. Data now syncs to cloud.')
+    return true
+  } catch (error) {
+    setDbStatus(
+      `Could not connect: ${error.message}. Ensure table "${SUPABASE_TABLE}" exists and RLS policy allows anon access.`,
+      true,
+    )
+    return false
+  }
+}
+
+async function loadReminders() {
+  if (dbMode === 'supabase' && supabaseClient) {
+    const { data, error } = await supabaseClient
+      .from(SUPABASE_TABLE)
+      .select('id, name, birthday, message')
+      .order('birthday', { ascending: true })
+
+    if (error) {
+      setDbStatus(`Cloud load failed, using local data: ${error.message}`, true)
+      dbMode = 'local'
+      reminders = loadRemindersFromLocal()
+      return
+    }
+
+    reminders = data ?? []
+    return
+  }
+
+  reminders = loadRemindersFromLocal()
+}
+
+async function addReminder(reminder) {
+  if (dbMode === 'supabase' && supabaseClient) {
+    const { error } = await supabaseClient.from(SUPABASE_TABLE).insert(reminder)
+    if (error) {
+      setDbStatus(`Cloud save failed: ${error.message}`, true)
+      return false
+    }
+    reminders.push(reminder)
+    return true
+  }
+
+  reminders.push(reminder)
+  saveRemindersToLocal()
+  return true
+}
+
+async function deleteReminderById(id) {
+  if (dbMode === 'supabase' && supabaseClient) {
+    const { error } = await supabaseClient.from(SUPABASE_TABLE).delete().eq('id', id)
+    if (error) {
+      setDbStatus(`Cloud delete failed: ${error.message}`, true)
+      return false
+    }
+  }
+
+  reminders = reminders.filter((entry) => entry.id !== id)
+  if (dbMode === 'local') {
+    saveRemindersToLocal()
+  }
+  return true
 }
 
 function getMonthDayParts(dateString) {
@@ -326,10 +437,11 @@ function renderAllList() {
 
     node.querySelector('.wish').textContent = renderWish(item.message, item.name)
 
-    node.querySelector('.danger').addEventListener('click', () => {
-      reminders = reminders.filter((entry) => entry.id !== item.id)
-      saveReminders()
-      renderAll()
+    node.querySelector('.danger').addEventListener('click', async () => {
+      const ok = await deleteReminderById(item.id)
+      if (ok) {
+        renderAll()
+      }
     })
 
     allList.appendChild(node)
@@ -341,7 +453,7 @@ function renderAll() {
   renderAllList()
 }
 
-form.addEventListener('submit', (event) => {
+form.addEventListener('submit', async (event) => {
   event.preventDefault()
 
   const name = nameInput.value.trim()
@@ -352,17 +464,19 @@ form.addEventListener('submit', (event) => {
     return
   }
 
-  reminders.push({
+  const reminder = {
     id: crypto.randomUUID(),
     name,
     birthday,
     message,
-  })
+  }
 
-  saveReminders()
-  form.reset()
-  setVoiceStatus('Reminder saved.')
-  renderAll()
+  const ok = await addReminder(reminder)
+  if (ok) {
+    form.reset()
+    setVoiceStatus('Reminder saved.')
+    renderAll()
+  }
 })
 
 micButtons.forEach((button) => {
@@ -385,4 +499,43 @@ if (!SpeechRecognitionClass) {
   )
 }
 
-renderAll()
+connectDbButton.addEventListener('click', async () => {
+  const url = supabaseUrlInput.value.trim()
+  const anonKey = supabaseAnonKeyInput.value.trim()
+  if (!url || !anonKey) {
+    setDbStatus('Enter Supabase URL and anon key first.', true)
+    return
+  }
+
+  const connected = await connectSupabase(url, anonKey)
+  if (connected) {
+    await loadReminders()
+    renderAll()
+  }
+})
+
+useLocalOnlyButton.addEventListener('click', async () => {
+  supabaseClient = null
+  dbMode = 'local'
+  clearSupabaseConfig()
+  setDbStatus('Using local storage only.')
+  await loadReminders()
+  renderAll()
+})
+
+async function init() {
+  const stored = getStoredSupabaseConfig()
+  supabaseUrlInput.value = stored.url
+  supabaseAnonKeyInput.value = stored.anonKey
+
+  if (stored.url && stored.anonKey) {
+    await connectSupabase(stored.url, stored.anonKey)
+  } else {
+    setDbStatus('Currently using local storage.')
+  }
+
+  await loadReminders()
+  renderAll()
+}
+
+init()

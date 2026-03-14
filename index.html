@@ -15,6 +15,40 @@
 
       <section class="card">
         <h2>Add Reminder</h2>
+        <div class="db-settings">
+          <details>
+            <summary>Use Free Cloud Database (Supabase)</summary>
+            <p class="help-text">
+              Enter Supabase Project URL + anon key to sync reminders across devices.
+            </p>
+            <div class="form-grid db-grid">
+              <label class="full">
+                Supabase URL
+                <input
+                  id="supabase-url"
+                  type="url"
+                  placeholder="https://your-project-ref.supabase.co"
+                />
+              </label>
+              <label class="full">
+                Supabase Anon Key
+                <input
+                  id="supabase-anon-key"
+                  type="text"
+                  placeholder="eyJ..."
+                />
+              </label>
+              <button id="connect-db" class="btn secondary" type="button">
+                Connect Database
+              </button>
+              <button id="use-local-only" class="btn ghost" type="button">
+                Use Local Only
+              </button>
+              <p id="db-status" class="db-status full" aria-live="polite"></p>
+            </div>
+          </details>
+        </div>
+
         <p class="help-text">
           Use one mic for all fields. Example: "Name Riya, birthday March 14 1995, message Happy birthday {name}."
         </p>
@@ -87,6 +121,7 @@
       </article>
     </template>
 
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="./script.js"></script>
   </body>
   </html>
